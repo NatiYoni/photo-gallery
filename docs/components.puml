@@ -1,0 +1,84 @@
+@startuml
+title Photo Gallery: UML component diagram
+skinparam componentStyle uml2
+skinparam linetype polyline
+skinparam nodesep 40
+skinparam ranksep 60
+left to right direction
+
+component "Web app" as web
+component "Gateway" as gateway
+component "Report service\n(reports, admin)" as reports
+component "Album service\n(albums, sharing)" as albums
+component "Photo service\n(upload, comments, face groups)" as photos
+component "Notification service" as notify
+component "Image worker" as worker
+component "Face service" as face
+
+() "Public REST, Socket.IO" as public
+() "Reports REST" as iReports
+() "Albums REST" as iAlbums
+() "Photos REST" as iPhotos
+() "Notifications REST,\nSocket.IO" as iNotify
+() "AlbumsApi\n(internal REST)" as apiAlbums
+() "PhotosApi\n(internal REST)" as apiPhotos
+() "photo-process\n(queue)" as jobs
+() "gallery.events\n(queue)" as events
+() "gallery.usage\n(queue)" as usage
+() "POST /detect" as detect
+
+public -- gateway
+web --( public
+
+gateway --( iReports
+gateway --( iAlbums
+gateway --( iPhotos
+gateway --( iNotify
+iReports -- reports
+iAlbums -- albums
+iPhotos -- photos
+iNotify -- notify
+
+apiAlbums -- albums
+apiPhotos -- photos
+photos --( apiAlbums
+worker --( apiAlbums
+reports --( apiAlbums
+albums --( apiPhotos
+reports --( apiPhotos
+
+jobs -- worker
+photos --( jobs
+events -- notify
+albums --( events
+photos --( events
+worker --( events
+usage -- reports
+albums --( usage
+photos --( usage
+
+detect -- face
+worker --( detect
+
+package "Supabase" {
+  component "Auth\n(users, names, roles)" as auth
+  database "schema reports" as dbReports
+  database "schema albums" as dbAlbums
+  database "schema photos,\nfile storage" as dbPhotos
+  database "schema notifications" as dbNotify
+}
+
+web ..> auth : sign in
+reports ..> dbReports
+albums ..> dbAlbums
+photos ..> dbPhotos
+worker ..> dbPhotos
+notify ..> dbNotify
+
+note as n
+  Every component outside Supabase is one container.
+  Lollipop: provided interface. Socket: required interface.
+  Every service also verifies access tokens with Supabase Auth.
+  The three queues share one Redis container.
+end note
+@enduml

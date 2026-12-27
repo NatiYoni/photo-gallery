@@ -1,0 +1,143 @@
+openapi: 3.1.0
+info:
+  title: Photo Gallery API
+  version: 3.0.0
+  description: >
+    Auth is a Supabase access token (Bearer). Guests with a share link send x-share-token.
+    The browser talks to one address, the gateway. The tag of each operation names the
+    container that answers it.
+    Addresses under /internal are how the services ask each other for data. The gateway does
+    not pass them on, and they need x-service-token.
+tags:
+  - { name: gateway, description: 'Public entry: routing, CORS, rate limit' }
+  - { name: albums, description: Albums and sharing }
+  - { name: photos, description: 'Upload, download, comments and face groups' }
+  - { name: notifications, description: Notifications }
+  - { name: reports, description: Reports and administration }
+components:
+  securitySchemes:
+    user: { type: http, scheme: bearer }
+    share: { type: apiKey, in: header, name: x-share-token }
+    service: { type: apiKey, in: header, name: x-service-token }
+  requestBodies:
+    AlbumIds:
+      content:
+        application/json:
+          schema: { type: object, required: [albumIds], properties: { albumIds: { type: array, items: { type: string, format: uuid } } } }
+  parameters:
+    id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+paths:
+  /health:
+    get: { tags: [gateway], summary: Health check, responses: { '200': { description: OK } } }
+  /albums:
+    get: { tags: [albums], summary: My albums, security: [{ user: [] }], responses: { '200': { description: Albums }, '401': { description: Sign in required } } }
+    post:
+      tags: [albums]
+      summary: Create album
+      security: [{ user: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, category]
+              properties:
+                title: { type: string, maxLength: 80 }
+                category: { enum: [exhibition, wedding, friends, individual, group] }
+                visibility: { enum: [private, public] }
+                face_grouping: { type: boolean }
+      responses: { '201': { description: Created }, '400': { description: Invalid input } }
+  /public/albums:
+    get: { tags: [albums], summary: Public albums, responses: { '200': { description: Albums } } }
+  /albums/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [albums], summary: One album, security: [{}, { user: [] }, { share: [] }], responses: { '200': { description: Album }, '404': { description: Not found or no access } } }
+    patch: { tags: [albums], summary: 'Update title, category, visibility or face_grouping', security: [{ user: [] }], responses: { '200': { description: Updated }, '400': { description: Invalid input } } }
+    delete: { tags: [albums], summary: Delete album and files, security: [{ user: [] }], responses: { '204': { description: Deleted } } }
+  /albums/{id}/shares:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [albums], summary: Active share links, security: [{ user: [] }], responses: { '200': { description: Links } } }
+    post: { tags: [albums], summary: 'Create link and QR, body expiresInHours (number or null)', security: [{ user: [] }], responses: { '201': { description: Created } } }
+  /albums/{id}/shares/{shareId}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+      - { name: shareId, in: path, required: true, schema: { type: string, format: uuid } }
+    delete: { tags: [albums], summary: Revoke link, security: [{ user: [] }], responses: { '204': { description: Revoked } } }
+  /shared/{token}:
+    parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
+    get: { tags: [albums], summary: Resolve share token, responses: { '200': { description: Album id }, '404': { description: Invalid or expired } } }
+  /albums/{id}/photos:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [photos], summary: Photos with signed URLs, security: [{}, { user: [] }, { share: [] }], responses: { '200': { description: Photos } } }
+    post:
+      tags: [photos]
+      summary: Upload one photo (max 15 MB)
+      security: [{ user: [] }]
+      requestBody:
+        content:
+          multipart/form-data:
+            schema: { type: object, properties: { file: { type: string, format: binary } } }
+      responses: { '202': { description: Accepted for processing }, '415': { description: Wrong type }, '503': { description: Processing queue unavailable, upload undone } }
+  /photos/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    delete: { tags: [photos], summary: Delete photo, security: [{ user: [] }], responses: { '204': { description: Deleted } } }
+  /photos/{id}/retry:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    post: { tags: [photos], summary: Process a failed photo again, security: [{ user: [] }], responses: { '202': { description: Accepted for processing }, '409': { description: The photo did not fail }, '503': { description: 'Processing queue unavailable, photo stays failed' } } }
+  /photos/{id}/download:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [photos], summary: Short-lived download URL, security: [{}, { user: [] }, { share: [] }], responses: { '200': { description: URL } } }
+  /photos/{id}/comments:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [photos], summary: Comments, security: [{}, { user: [] }, { share: [] }], responses: { '200': { description: Comments } } }
+    post: { tags: [photos], summary: Add comment, security: [{ user: [] }], responses: { '201': { description: Created } } }
+  /photos/{id}/comments/{commentId}:
+    parameters:
+      - $ref: '#/components/parameters/id'
+      - { name: commentId, in: path, required: true, schema: { type: string, format: uuid } }
+    patch: { tags: [photos], summary: Edit your own comment, security: [{ user: [] }], responses: { '200': { description: Updated }, '404': { description: Not found or not yours } } }
+    delete: { tags: [photos], summary: Delete your own comment, security: [{ user: [] }], responses: { '204': { description: Deleted }, '404': { description: Not found or not yours } } }
+  /reports:
+    get: { tags: [reports], summary: 'Report, filters from, to, category', security: [{ user: [] }], responses: { '200': { description: Rows } } }
+  /reports/export:
+    get: { tags: [reports], summary: 'Export, format pdf or xlsx', security: [{ user: [] }], responses: { '200': { description: File } } }
+  /albums/{id}/face-groups:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [photos], summary: Face groups, security: [{ user: [] }], responses: { '200': { description: Groups } } }
+  /notifications:
+    get: { tags: [notifications], summary: Latest notifications, security: [{ user: [] }], responses: { '200': { description: List } } }
+    delete: { tags: [notifications], summary: Delete the notifications you have read, security: [{ user: [] }], responses: { '204': { description: Deleted } } }
+  /notifications/read:
+    post: { tags: [notifications], summary: Mark all read, security: [{ user: [] }], responses: { '204': { description: Done } } }
+  /me:
+    get: { tags: [reports], summary: Id and role of the signed-in user, security: [{ user: [] }], responses: { '200': { description: User }, '401': { description: Sign in required } } }
+  /admin/users:
+    get: { tags: [reports], summary: 'All users with e-mail, role and number of albums', security: [{ user: [] }], responses: { '200': { description: Users }, '403': { description: Not an admin } } }
+  /admin/users/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    patch:
+      tags: [reports]
+      summary: Change the role of another user
+      security: [{ user: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [role], properties: { role: { enum: [owner, admin] } } }
+      responses: { '200': { description: Changed }, '403': { description: Not an admin }, '404': { description: No such user }, '409': { description: Own role cannot be changed } }
+  /admin/albums:
+    get: { tags: [reports], summary: All albums with the name of the owner, security: [{ user: [] }], responses: { '200': { description: Albums }, '403': { description: Not an admin } } }
+  /internal/albums:
+    get: { tags: [albums], summary: 'All albums, filters owner and category', security: [{ service: [] }], responses: { '200': { description: Albums }, '401': { description: For services only } } }
+  /internal/albums/{id}:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [albums], summary: 'The album, and the link that belongs to x-share-token', security: [{ service: [] }], responses: { '200': { description: 'album, and link or null' }, '401': { description: For services only }, '404': { description: No such album } } }
+  /internal/albums/{id}/photos:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    delete: { tags: [photos], summary: 'Delete all photos of an album with their files, comments and faces', security: [{ service: [] }], responses: { '204': { description: Deleted }, '401': { description: For services only } } }
+  /internal/albums/{id}/faces:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    delete: { tags: [photos], summary: Delete the face data of an album, security: [{ service: [] }], responses: { '204': { description: Deleted }, '401': { description: For services only } } }
+  /internal/covers:
+    post: { tags: [photos], summary: Signed URL of the newest thumbnail per album, security: [{ service: [] }], requestBody: { $ref: '#/components/requestBodies/AlbumIds' }, responses: { '200': { description: 'URL or null, by album id' }, '401': { description: For services only } } }
+  /internal/totals:
+    post: { tags: [photos], summary: Number of photos and bytes per album, security: [{ service: [] }], requestBody: { $ref: '#/components/requestBodies/AlbumIds' }, responses: { '200': { description: 'photos and bytes, by album id' }, '401': { description: For services only } } }

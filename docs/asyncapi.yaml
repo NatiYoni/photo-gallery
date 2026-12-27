@@ -1,0 +1,143 @@
+asyncapi: 3.0.0
+info:
+  title: Photo Gallery events
+  version: 3.0.0
+  description: >
+    An event says what happened. The sender does not know who reacts to it. Each
+    queue has one reader: the notification service reads gallery.events, the report service
+    reads gallery.usage.
+channels:
+  photoProcess:
+    address: photo-process
+    description: BullMQ queue. Photo service to image worker.
+    messages: { PhotoJob: { $ref: '#/components/messages/PhotoJob' } }
+  galleryEvents:
+    address: gallery.events
+    description: >
+      BullMQ queue. Image worker, photo service and album service to notification service.
+      Each event is kept until it has been handled, and tried up to 10 times.
+    messages:
+      PhotoProcessed: { $ref: '#/components/messages/PhotoProcessed' }
+      PhotoFailed: { $ref: '#/components/messages/PhotoFailed' }
+      CommentCreated: { $ref: '#/components/messages/CommentCreated' }
+      ShareCreated: { $ref: '#/components/messages/ShareCreated' }
+      ShareOpened: { $ref: '#/components/messages/ShareOpened' }
+  galleryUsage:
+    address: gallery.usage
+    description: >
+      BullMQ queue. Album service and photo service to report service. `at` is when it
+      happened, because an event can wait in the queue. Tried up to 10 times.
+    messages:
+      AlbumViewed: { $ref: '#/components/messages/AlbumViewed' }
+      PhotoDownloaded: { $ref: '#/components/messages/PhotoDownloaded' }
+      AlbumDeleted: { $ref: '#/components/messages/AlbumDeleted' }
+  notification:
+    address: notification
+    description: Socket.IO event. Notification service to the signed-in user's room.
+    messages: { Notification: { $ref: '#/components/messages/Notification' } }
+operations:
+  requestProcessing: { action: send, channel: { $ref: '#/channels/photoProcess' }, summary: Photo service }
+  processPhoto: { action: receive, channel: { $ref: '#/channels/photoProcess' }, summary: Image worker }
+  publishEvent: { action: send, channel: { $ref: '#/channels/galleryEvents' }, summary: 'Image worker, photo service, album service' }
+  handleEvent: { action: receive, channel: { $ref: '#/channels/galleryEvents' }, summary: Notification service }
+  publishUsage: { action: send, channel: { $ref: '#/channels/galleryUsage' }, summary: 'Album service, photo service' }
+  countUsage: { action: receive, channel: { $ref: '#/channels/galleryUsage' }, summary: Report service }
+  pushNotification: { action: send, channel: { $ref: '#/channels/notification' }, summary: Notification service }
+components:
+  schemas:
+    Id: { type: string, format: uuid }
+  messages:
+    PhotoJob:
+      payload: { type: object, required: [photoId], properties: { photoId: { $ref: '#/components/schemas/Id' } } }
+    PhotoProcessed:
+      summary: The thumbnail and preview are ready.
+      payload:
+        type: object
+        required: [type, photoId, albumId, ownerId]
+        properties:
+          type: { const: photo.processed }
+          photoId: { $ref: '#/components/schemas/Id' }
+          albumId: { $ref: '#/components/schemas/Id' }
+          ownerId: { $ref: '#/components/schemas/Id' }
+    PhotoFailed:
+      summary: The photo could not be processed after 3 tries.
+      payload:
+        type: object
+        required: [type, photoId, albumId, ownerId]
+        properties:
+          type: { const: photo.failed }
+          photoId: { $ref: '#/components/schemas/Id' }
+          albumId: { $ref: '#/components/schemas/Id' }
+          ownerId: { $ref: '#/components/schemas/Id' }
+    CommentCreated:
+      summary: Someone commented on a photo. Also sent when the owner comments.
+      payload:
+        type: object
+        required: [type, commentId, photoId, albumId, ownerId, actorId, albumTitle]
+        properties:
+          type: { const: comment.created }
+          commentId: { $ref: '#/components/schemas/Id' }
+          photoId: { $ref: '#/components/schemas/Id' }
+          albumId: { $ref: '#/components/schemas/Id' }
+          ownerId: { $ref: '#/components/schemas/Id' }
+          actorId: { $ref: '#/components/schemas/Id' }
+          albumTitle: { type: string }
+    ShareCreated:
+      summary: The owner or an admin created a share link.
+      payload:
+        type: object
+        required: [type, shareId, albumId, ownerId, actorId, albumTitle]
+        properties:
+          type: { const: share.created }
+          shareId: { $ref: '#/components/schemas/Id' }
+          albumId: { $ref: '#/components/schemas/Id' }
+          ownerId: { $ref: '#/components/schemas/Id' }
+          actorId: { $ref: '#/components/schemas/Id' }
+          albumTitle: { type: string }
+    ShareOpened:
+      summary: Someone other than the owner opened a share link for the first time. Sent once per link.
+      payload:
+        type: object
+        required: [type, shareId, albumId, ownerId, albumTitle]
+        properties:
+          type: { const: share.opened }
+          shareId: { $ref: '#/components/schemas/Id' }
+          albumId: { $ref: '#/components/schemas/Id' }
+          ownerId: { $ref: '#/components/schemas/Id' }
+          albumTitle: { type: string }
+    AlbumViewed:
+      summary: Someone other than the owner opened an album.
+      payload:
+        type: object
+        required: [type, albumId, at]
+        properties:
+          type: { const: album.viewed }
+          albumId: { $ref: '#/components/schemas/Id' }
+          at: { type: string, format: date-time }
+    PhotoDownloaded:
+      summary: Someone other than the owner downloaded a photo.
+      payload:
+        type: object
+        required: [type, albumId, at]
+        properties:
+          type: { const: photo.downloaded }
+          albumId: { $ref: '#/components/schemas/Id' }
+          at: { type: string, format: date-time }
+    AlbumDeleted:
+      summary: An album is gone. The report service deletes its numbers.
+      payload:
+        type: object
+        required: [type, albumId, at]
+        properties:
+          type: { const: album.deleted }
+          albumId: { $ref: '#/components/schemas/Id' }
+          at: { type: string, format: date-time }
+    Notification:
+      payload:
+        type: object
+        properties:
+          id: { type: string }
+          type: { enum: [photo.processed, photo.failed, comment.created, share.created, share.opened] }
+          message: { type: string }
+          read: { type: boolean }
+          created_at: { type: string, format: date-time }
