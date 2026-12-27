@@ -1,0 +1,44 @@
+{
+  "name": "photo-gallery",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/gateway",
+    "apps/albums",
+    "apps/photos",
+    "apps/notifications",
+    "apps/reports",
+    "apps/worker",
+    "apps/web",
+    "tests"
+  ],
+  "scripts": {
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "vitest run",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "smoke": "tsx --env-file=.env tests/smoke.ts",
+    "build": "npm run build -w apps/web",
+    "dev": "concurrently -n gateway,albums,photos,notifications,reports,worker,web \"npm:dev:gateway\" \"npm:dev:albums\" \"npm:dev:photos\" \"npm:dev:notifications\" \"npm:dev:reports\" \"npm:dev:worker\" \"npm:dev:web\"",
+    "dev:gateway": "npm run dev -w apps/gateway",
+    "dev:albums": "npm run dev -w apps/albums",
+    "dev:photos": "npm run dev -w apps/photos",
+    "dev:notifications": "npm run dev -w apps/notifications",
+    "dev:reports": "npm run dev -w apps/reports",
+    "dev:worker": "npm run dev -w apps/worker",
+    "dev:web": "npm run dev -w apps/web"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "@electric-sql/pglite-pgvector": "^0.2.0",
+    "@types/node": "^22.20.8",
+    "typescript": "5.9",
+    "vitest": "^5.1.2",
+    "yaml": "^2.9.1",
+    "concurrently": "^10.1.0"
+  },
+  "overrides": {
+    "unzipper": "^0.12.5",
+    "uuid": "^11.1.1"
+  }
+}

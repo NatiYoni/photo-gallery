@@ -1,0 +1,103 @@
+# One container per component. Only `web` and `gateway` can be reached from outside.
+# Each service gets only the settings it needs, not the whole .env file.
+x-database: &database
+  SUPABASE_URL: ${SUPABASE_URL}
+  SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
+
+x-healthcheck: &healthcheck
+  interval: 10s
+  timeout: 5s
+  start_period: 20s
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      # Public values only: they end up in the browser bundle.
+      args:
+        SUPABASE_URL: ${SUPABASE_URL}
+        SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY}
+        API_URL: ${API_URL}
+    ports: ['5173:80']
+    depends_on: [gateway]
+    restart: unless-stopped
+
+  # The services behind it may be down or restarting: the gateway then answers 503 for that part only.
+  gateway:
+    build: { context: ., dockerfile: apps/service.Dockerfile, args: { APP: gateway } }
+    environment:
+      WEB_ORIGIN: ${WEB_ORIGIN}
+      ALBUMS_URL: http://albums:3001
+      PHOTOS_URL: http://photos:3002
+      NOTIFICATIONS_URL: http://notifications:3003
+      REPORTS_URL: http://reports:3004
+    ports: ['3000:3000']
+    depends_on: [albums, photos, notifications, reports]
+    healthcheck:
+      <<: *healthcheck
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    restart: unless-stopped
+
+  albums:
+    build: { context: ., dockerfile: apps/service.Dockerfile, args: { APP: albums } }
+    environment: { <<: *database, REDIS_URL: 'redis://redis:6379', WEB_ORIGIN: '${WEB_ORIGIN}', PHOTOS_URL: 'http://photos:3002' }
+    depends_on: { redis: { condition: service_healthy } }
+    healthcheck:
+      <<: *healthcheck
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3001/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    restart: unless-stopped
+
+  photos:
+    build: { context: ., dockerfile: apps/service.Dockerfile, args: { APP: photos } }
+    environment: { <<: *database, REDIS_URL: 'redis://redis:6379', ALBUMS_URL: 'http://albums:3001' }
+    depends_on: { redis: { condition: service_healthy } }
+    healthcheck:
+      <<: *healthcheck
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3002/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    restart: unless-stopped
+
+  notifications:
+    build: { context: ., dockerfile: apps/service.Dockerfile, args: { APP: notifications } }
+    environment: { <<: *database, REDIS_URL: 'redis://redis:6379', SMTP_URL: '${SMTP_URL:-}', MAIL_FROM: '${MAIL_FROM:-}' }
+    depends_on: { redis: { condition: service_healthy } }
+    healthcheck:
+      <<: *healthcheck
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3003/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    restart: unless-stopped
+
+  reports:
+    build: { context: ., dockerfile: apps/service.Dockerfile, args: { APP: reports } }
+    environment: { <<: *database, REDIS_URL: 'redis://redis:6379', ALBUMS_URL: 'http://albums:3001', PHOTOS_URL: 'http://photos:3002' }
+    depends_on: { redis: { condition: service_healthy } }
+    healthcheck:
+      <<: *healthcheck
+      test: ['CMD', 'node', '-e', "fetch('http://localhost:3004/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    restart: unless-stopped
+
+  worker:
+    build: { context: ., dockerfile: apps/service.Dockerfile, args: { APP: worker } }
+    environment: { <<: *database, REDIS_URL: 'redis://redis:6379', ALBUMS_URL: 'http://albums:3001', FACE_URL: 'http://face:8000', FACE_SERVICE_TOKEN: '${FACE_SERVICE_TOKEN}' }
+    depends_on:
+      redis: { condition: service_healthy }
+      face: { condition: service_started }
+    restart: unless-stopped
+
+  face:
+    build: apps/face
+    environment: { FACE_SERVICE_TOKEN: '${FACE_SERVICE_TOKEN}' }
+    volumes: ['face-models:/root/.insightface']
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    volumes: ['redis-data:/data']
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 10s
+    restart: unless-stopped
+
+volumes:
+  face-models:
+  redis-data:
