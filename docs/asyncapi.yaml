@@ -95,13 +95,14 @@ components:
           actorId: { $ref: '#/components/schemas/Id' }
           albumTitle: { type: string }
     ShareOpened:
-      summary: Someone other than the owner opened a share link for the first time. Sent once per link.
+      summary: Someone other than the owner opened a share link. Sent once per signed-in person, and once per link for guests, who have no visitorName.
       payload:
         type: object
-        required: [type, shareId, albumId, ownerId, albumTitle]
+        required: [type, shareId, albumId, ownerId, visitorName, albumTitle]
         properties:
           type: { const: share.opened }
           shareId: { $ref: '#/components/schemas/Id' }
+          visitorName: { type: [string, 'null'] }
           albumId: { $ref: '#/components/schemas/Id' }
           ownerId: { $ref: '#/components/schemas/Id' }
           albumTitle: { type: string }

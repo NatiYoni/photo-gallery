@@ -54,8 +54,34 @@ describe('share events', () => {
     await app.inject({ url: '/shared/tok', headers: as(OWNER) });
     expect(publish).not.toHaveBeenCalled();
     await app.inject({ url: '/shared/tok' });
-    await app.inject({ url: '/shared/tok', headers: as(GUEST) });
-    expect(publish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'share.opened', ownerId: OWNER }));
+    await app.inject({ url: '/shared/tok' });
+    expect(publish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ type: 'share.opened', ownerId: OWNER, visitorName: null }));
+  });
+  it('names a signed-in visitor, once per person', async () => {
+    const known = new Set<string>();
+    const { deps, publish } = setup(({ path, method, body }) => {
+      if (path !== '/link_visitors' || method !== 'POST') return undefined;
+      if (known.has(body)) return { status: 409, body: { code: '23505', message: 'duplicate key' } };
+      known.add(body);
+      return { status: 201 };
+    });
+    const app = buildAlbums(deps);
+    for (const user of [GUEST, GUEST, ADMIN]) await app.inject({ url: '/shared/tok', headers: as(user) });
+    expect(publish).toHaveBeenCalledTimes(2);
+    expect(publish).toHaveBeenCalledWith(expect.objectContaining({ type: 'share.opened', visitorName: 'Abebe' }));
+  });
+  it('limits links to a private album to one day, also when it was public before', async () => {
+    const hidden = ({ path, method }: { path: string; method: string }) =>
+      path === '/albums' && method === 'GET' ? { body: { ...album, visibility: 'private' } } : undefined;
+    const app = buildAlbums(setup(hidden).deps);
+    const status = async (expiresInHours: number | null) =>
+      (await app.inject({ ...create, payload: { expiresInHours }, headers: as(OWNER) })).statusCode;
+    expect([await status(24), await status(25), await status(null)]).toEqual([201, 400, 400]);
+
+    const { deps, made } = setup();
+    expect((await buildAlbums(deps).inject({ ...create, payload: { expiresInHours: null }, headers: as(OWNER) })).statusCode).toBe(201);
+    await buildAlbums(deps).inject({ method: 'PATCH', url: `/albums/${ALBUM}`, headers: as(OWNER), payload: { visibility: 'private' } });
+    expect(made('/share_links', 'PATCH').map((c) => c.query.get('expires_at')?.slice(0, 3))).toEqual(['is.', 'gt.']);
   });
   it('lets the guest in when the queue is down, and tries again for the next guest', async () => {
     const publish = vi.fn(async (_event: object) => {}).mockRejectedValueOnce(new Error('Redis is down'));

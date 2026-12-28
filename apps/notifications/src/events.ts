@@ -21,7 +21,7 @@ export function messageFor(event: GalleryEvent): string | null {
     case 'share.created':
       return `An admin created a share link for "${event.albumTitle}"`;
     case 'share.opened':
-      return `Someone opened your share link for "${event.albumTitle}"`;
+      return `${event.visitorName ?? 'Someone'} opened your share link for "${event.albumTitle}"`;
   }
 }
 

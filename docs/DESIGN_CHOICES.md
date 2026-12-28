@@ -34,7 +34,7 @@ Each service owns one database schema and does not access the others.
 
 | Schema | Tables | Used by |
 |---|---|---|
-| `albums` | `albums`, `share_links`, `pending_events` | Album service |
+| `albums` | `albums`, `share_links`, `link_visitors`, `pending_events` | Album service |
 | `photos` | `photos`, `comments`, `faces`, `pending_events` | Photo service, image worker |
 | `notifications` | `notifications` | Notification service |
 | `reports` | `usage_events` | Report service |
@@ -91,6 +91,8 @@ Events state what happened, for example `comment.created`. The notification serv
 ## 4. Access control
 
 - One shared function decides who can view an album: the owner, administrators, visitors of public albums and holders of a valid share link.
+- A share link opens an album or one photo. A link to one photo gives no access to the rest of the album. Links to a private album last 1 day at most.
+- The owner sees the name of a signed-in person who opens a link, and that person is told so on the page. Guests stay anonymous.
 - Requests without access receive 404 instead of 403, so the existence of a private album is not revealed.
 - Roles are stored in app metadata, which users cannot edit.
 - Administrators can open, change and delete all albums. They cannot change their own role, so the last administrator cannot remove their own access.

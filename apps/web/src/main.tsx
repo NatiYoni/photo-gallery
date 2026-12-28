@@ -1,11 +1,11 @@
-import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { motion, MotionConfig } from 'motion/react';
 import { Component, lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, NavLink, Route, Routes, useLocation, useParams } from 'react-router';
+import { BrowserRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router';
 import { Toaster } from '@/components/toast';
-import { ErrorText, Skeleton } from '@/components/ui';
-import { api, supabase } from '@/lib/api';
+import { Skeleton } from '@/components/ui';
+import { supabase } from '@/lib/api';
 import { useMe } from './features/admin/useMe';
 import { LoginPage, RequireAuth, useAuth } from './features/auth/auth';
 import { ForgotPasswordPage, ResetPasswordPage } from './features/auth/password';
@@ -16,6 +16,7 @@ import './index.css';
 const AlbumsPage = lazy(() => import('./features/albums/AlbumsPage').then((m) => ({ default: m.AlbumsPage })));
 const ExplorePage = lazy(() => import('./features/albums/AlbumsPage').then((m) => ({ default: m.ExplorePage })));
 const AlbumPage = lazy(() => import('./features/photos/AlbumPage').then((m) => ({ default: m.AlbumPage })));
+const SharedPage = lazy(() => import('./features/photos/SharedPage').then((m) => ({ default: m.SharedPage })));
 const ReportsPage = lazy(() => import('./features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
 const AdminPage = lazy(() => import('./features/admin/AdminPage').then((m) => ({ default: m.AdminPage })));
 
@@ -49,17 +50,6 @@ function Nav() {
       </div>
     </nav>
   );
-}
-
-function SharedPage() {
-  const token = useParams().token ?? '';
-  const link = useQuery({
-    queryKey: ['shared', token],
-    queryFn: () => api<{ albumId: string }>(`/shared/${encodeURIComponent(token)}`),
-    retry: false,
-  });
-  if (link.error) return <ErrorText error={link.error} />;
-  return link.data ? <AlbumPage albumId={link.data.albumId} shareToken={token} /> : <p>Loading…</p>;
 }
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {

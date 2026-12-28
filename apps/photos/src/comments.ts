@@ -8,7 +8,7 @@ type CommentParams = { Params: { id: string; commentId: string } };
 export function commentRoutes(app: FastifyInstance, deps: PhotoDeps) {
   app.get<{ Params: { id: string } }>('/photos/:id/comments', async (req) => {
     const photo = await findPhoto(deps, req.params.id);
-    const { user } = await viewableAlbum(deps, req, photo.album_id);
+    const { user } = await viewableAlbum(deps, req, photo.album_id, photo.id);
     const rows = must(
       await deps.db
         .from('comments')
@@ -22,7 +22,7 @@ export function commentRoutes(app: FastifyInstance, deps: PhotoDeps) {
   app.post<{ Params: { id: string } }>('/photos/:id/comments', async (req, reply) => {
     const user = await requireUser(deps, req);
     const photo = await findPhoto(deps, req.params.id);
-    const { album } = await viewableAlbum(deps, req, photo.album_id);
+    const { album } = await viewableAlbum(deps, req, photo.album_id, photo.id);
     const { body } = commentInput.parse(req.body);
     const comment = must(
       await deps.db.from('comments').insert({ photo_id: photo.id, author_id: user.id, author_name: user.name, body }).select().single(),
@@ -46,7 +46,7 @@ export function commentRoutes(app: FastifyInstance, deps: PhotoDeps) {
   app.patch<CommentParams>('/photos/:id/comments/:commentId', async (req) => {
     const user = await requireUser(deps, req);
     const photo = await findPhoto(deps, req.params.id);
-    await viewableAlbum(deps, req, photo.album_id);
+    await viewableAlbum(deps, req, photo.album_id, photo.id);
     const { body } = commentInput.parse(req.body);
     return must(
       await deps.db

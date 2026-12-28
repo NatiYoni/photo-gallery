@@ -3,7 +3,7 @@ import { canViewAlbum, galleryEvent, groupFaces } from './index';
 
 const album = { id: 'a1', owner_id: 'u1', visibility: 'private' as const };
 const now = new Date('2026-01-10T00:00:00Z');
-const link = { album_id: 'a1', expires_at: '2026-01-11T00:00:00Z', revoked: false };
+const link = { album_id: 'a1', photo_id: null, expires_at: '2026-01-11T00:00:00Z', revoked: false };
 
 describe('canViewAlbum', () => {
   it('blocks strangers from private albums', () => {
@@ -14,6 +14,12 @@ describe('canViewAlbum', () => {
     expect(canViewAlbum({ album, userId: 'u1' })).toBe(true);
     expect(canViewAlbum({ album, userId: 'u2', role: 'admin' })).toBe(true);
     expect(canViewAlbum({ album: { ...album, visibility: 'public' } })).toBe(true);
+  });
+  it('opens only one photo with a link to that photo', () => {
+    const one = { ...link, photo_id: 'p1' };
+    expect(canViewAlbum({ album, link: one, photoId: 'p1', now })).toBe(true);
+    expect(canViewAlbum({ album, link: one, photoId: 'p2', now })).toBe(false);
+    expect(canViewAlbum({ album, link: one, now })).toBe(false);
   });
   it('honours link expiry, revocation and album id', () => {
     expect(canViewAlbum({ album, link, now })).toBe(true);

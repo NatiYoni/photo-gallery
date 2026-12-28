@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
+import type { Photo } from '@gallery/shared';
 import {
   allRows,
   HttpError,
@@ -51,6 +52,15 @@ export async function requeueStuck(deps: Pick<PhotoDeps, 'db' | 'enqueuePhoto'>)
 export function photoRoutes(app: FastifyInstance, deps: PhotoDeps) {
   const sign = async (path: string | null) =>
     path ? ((await deps.db.storage.from('thumbnails').createSignedUrl(path, 3600)).data?.signedUrl ?? null) : null;
+  const toPhoto = async (p: PhotoRow): Promise<Photo> => ({
+    id: p.id,
+    album_id: p.album_id,
+    status: p.status,
+    bytes: p.bytes,
+    created_at: p.created_at,
+    thumbUrl: await sign(p.thumb_path),
+    previewUrl: await sign(p.preview_path),
+  });
 
   app.get<{ Params: { id: string } }>('/albums/:id/photos', async (req) => {
     const { album } = await viewableAlbum(deps, req, req.params.id);
@@ -63,17 +73,13 @@ export function photoRoutes(app: FastifyInstance, deps: PhotoDeps) {
         .order('id')
         .range(from, to),
     );
-    return Promise.all(
-      rows.map(async (p) => ({
-        id: p.id,
-        album_id: p.album_id,
-        status: p.status,
-        bytes: p.bytes,
-        created_at: p.created_at,
-        thumbUrl: await sign(p.thumb_path),
-        previewUrl: await sign(p.preview_path),
-      })),
-    );
+    return Promise.all(rows.map(toPhoto));
+  });
+
+  app.get<{ Params: { id: string } }>('/photos/:id', async (req) => {
+    const photo = await findPhoto(deps, req.params.id);
+    await viewableAlbum(deps, req, photo.album_id, photo.id);
+    return toPhoto(photo);
   });
 
   app.post<{ Params: { id: string } }>('/albums/:id/photos', async (req, reply) => {
@@ -137,7 +143,7 @@ export function photoRoutes(app: FastifyInstance, deps: PhotoDeps) {
   // Owners get the original. Everyone else gets the preview, which has EXIF/GPS removed.
   app.get<{ Params: { id: string } }>('/photos/:id/download', async (req) => {
     const photo = await findPhoto(deps, req.params.id);
-    const { album, user } = await viewableAlbum(deps, req, photo.album_id);
+    const { album, user } = await viewableAlbum(deps, req, photo.album_id, photo.id);
     const isOwner = user?.id === album.owner_id;
     const bucket = isOwner ? 'originals' : 'thumbnails';
     const path = isOwner ? photo.original_path : photo.preview_path;

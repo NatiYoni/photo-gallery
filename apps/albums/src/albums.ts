@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import QRCode from 'qrcode';
 import { z } from 'zod';
-import { albumInput, albumPatch, CATEGORIES, isLinkActive, shareInput, type Album, type ShareLink } from '@gallery/shared';
+import { albumInput, albumPatch, CATEGORIES, isLinkActive, PRIVATE_LINK_HOURS, shareInput, type Album, type ShareLink } from '@gallery/shared';
 import {
   allRows,
   HttpError,
@@ -19,6 +19,7 @@ import {
   type PhotosApi,
   type Publish,
   type ShareAccess,
+  type User,
 } from '@gallery/server';
 
 export interface AlbumDeps extends Deps {
@@ -27,6 +28,9 @@ export interface AlbumDeps extends Deps {
   serviceToken: string;
   webOrigin: string;
 }
+
+const UNIQUE_VIOLATION = '23505';
+const hoursFromNow = (hours: number) => new Date(Date.now() + hours * 3_600_000).toISOString();
 
 type IdParams = { Params: { id: string } };
 
@@ -38,7 +42,7 @@ function ownAlbums(db: Deps['db']): AlbumsApi {
         db.from('albums').select('*').eq('id', albumId).maybeSingle(),
         shareToken === undefined
           ? null
-          : db.from('share_links').select('album_id, expires_at, revoked').eq('token', shareToken).maybeSingle(),
+          : db.from('share_links').select('album_id, photo_id, expires_at, revoked').eq('token', shareToken).maybeSingle(),
       ]);
       return album.data ? { album: album.data as Album, link: (link?.data as ShareAccess | null | undefined) ?? null } : null;
     },
@@ -68,6 +72,14 @@ export function albumRoutes(app: FastifyInstance, albumDeps: AlbumDeps) {
     );
   });
 
+  async function shortenLinks(albumId: string) {
+    const expires_at = hoursFromNow(PRIVATE_LINK_HOURS);
+    const change = () => deps.db.from('share_links').update({ expires_at }).eq('album_id', albumId);
+    for (const { error } of [await change().is('expires_at', null), await change().gt('expires_at', expires_at)]) {
+      if (error) throw new Error(error.message);
+    }
+  }
+
   /** Adds the cover of each album. The list is still returned when the photo service is unavailable. */
   async function withCovers(list: Album[]): Promise<Album[]> {
     if (list.length === 0) return [];
@@ -78,14 +90,17 @@ export function albumRoutes(app: FastifyInstance, albumDeps: AlbumDeps) {
     return list.map((album) => ({ ...album, coverUrl: covers[album.id] ?? null }));
   }
 
-  /** Sends one event the first time someone other than the owner opens a share link. */
-  async function reportFirstOpen(req: FastifyRequest, link: ShareLink) {
-    const album = must(
-      await deps.db.from('albums').select('owner_id, title').eq('id', link.album_id).single(),
-    ) as { owner_id: string; title: string };
-    const user = await optionalUser(deps, req);
-    if (user?.id === album.owner_id) return;
-    // The null condition lets only one request succeed, so each link sends one event.
+  /**
+   * Remembers the visitor and says whether this is their first visit. Signed-in people are told
+   * apart by their account. All guests count as one, because nothing tells them apart.
+   */
+  async function claimVisit(link: ShareLink, user: User | null) {
+    if (user) {
+      const { error } = await deps.db.from('link_visitors').insert({ share_id: link.id, user_id: user.id });
+      if (error && error.code !== UNIQUE_VIOLATION) throw new Error(error.message);
+      return !error;
+    }
+    // The null condition lets only one request succeed.
     const claimed = must(
       await deps.db
         .from('share_links')
@@ -94,18 +109,34 @@ export function albumRoutes(app: FastifyInstance, albumDeps: AlbumDeps) {
         .is('first_opened_at', null)
         .select('id'),
     );
-    if (claimed.length === 0) return;
+    return claimed.length > 0;
+  }
+
+  async function releaseVisit(link: ShareLink, user: User | null) {
+    if (user) await deps.db.from('link_visitors').delete().eq('share_id', link.id).eq('user_id', user.id);
+    else await deps.db.from('share_links').update({ first_opened_at: null }).eq('id', link.id);
+  }
+
+  /** Sends one event for each signed-in person who opens a share link, and one for the first guest. */
+  async function reportFirstOpen(req: FastifyRequest, link: ShareLink) {
+    const album = must(
+      await deps.db.from('albums').select('owner_id, title').eq('id', link.album_id).single(),
+    ) as { owner_id: string; title: string };
+    const user = await optionalUser(deps, req);
+    if (user?.id === album.owner_id) return;
+    if (!(await claimVisit(link, user))) return;
     try {
       await deps.publish({
         type: 'share.opened',
         shareId: link.id,
         albumId: link.album_id,
         ownerId: album.owner_id,
+        visitorName: user?.name ?? null,
         albumTitle: album.title,
       });
     } catch (error) {
       // Release the claim, so that the next visit sends the event.
-      await deps.db.from('share_links').update({ first_opened_at: null }).eq('id', link.id);
+      await releaseVisit(link, user);
       throw error;
     }
   }
@@ -148,6 +179,9 @@ export function albumRoutes(app: FastifyInstance, albumDeps: AlbumDeps) {
   app.patch<IdParams>('/albums/:id', async (req) => {
     const { album } = await manageableAlbum(deps, req, req.params.id);
     const patch = albumPatch.parse(req.body);
+    // Links from the time when the album was public must not stay open for longer than private ones.
+    // They are shortened first, so a private album never has a link without an end.
+    if (album.visibility === 'public' && patch.visibility === 'private') await shortenLinks(album.id);
     // Turning face grouping off deletes the stored biometric data.
     // The setting is changed first, because the image worker checks it before storing a face.
     const saved = must(await deps.db.from('albums').update(patch).eq('id', album.id).select().single());
@@ -174,15 +208,19 @@ export function albumRoutes(app: FastifyInstance, albumDeps: AlbumDeps) {
 
   app.post<IdParams>('/albums/:id/shares', async (req, reply) => {
     const { album, user } = await manageableAlbum(deps, req, req.params.id);
-    const { expiresInHours } = shareInput.parse(req.body);
+    const { expiresInHours, photoId } = shareInput.parse(req.body);
+    if (album.visibility === 'private' && (expiresInHours === null || expiresInHours > PRIVATE_LINK_HOURS)) {
+      throw new HttpError(400, 'A link to a private album can last 1 day at most');
+    }
     const link = must(
       await deps.db
         .from('share_links')
         .insert({
           album_id: album.id,
+          photo_id: photoId,
           token: randomBytes(24).toString('base64url'),
           expires_at:
-            expiresInHours === null ? null : new Date(Date.now() + expiresInHours * 3_600_000).toISOString(),
+            expiresInHours === null ? null : hoursFromNow(expiresInHours),
         })
         .select()
         .single(),
@@ -222,6 +260,6 @@ export function albumRoutes(app: FastifyInstance, albumDeps: AlbumDeps) {
     if (!data || !isLinkActive(data)) throw new HttpError(404, 'This link is invalid or has expired');
     // The guest gets access even if the event cannot be sent.
     await reportFirstOpen(req, data as ShareLink).catch((error) => req.log.error(error));
-    return { albumId: data.album_id as string };
+    return { albumId: data.album_id as string, photoId: data.photo_id as string | null };
   });
 }

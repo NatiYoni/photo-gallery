@@ -10,7 +10,7 @@ export const ALBUM = '44444444-4444-4444-8444-444444444444';
 export const PHOTO = '55555555-5555-4555-8555-555555555555';
 export const album = { id: ALBUM, owner_id: OWNER, title: 'Trip', category: 'friends', visibility: 'public', face_grouping: false, created_at: '2026-01-01' } satisfies Album;
 export const photo = { id: PHOTO, album_id: ALBUM, owner_id: OWNER, original_path: 'o.jpg', thumb_path: 't.webp', preview_path: 'p.webp', status: 'ready', bytes: 5 };
-export const link = { id: PHOTO, album_id: ALBUM, token: 'tok', expires_at: null, revoked: false };
+export const link = { id: PHOTO, album_id: ALBUM, photo_id: null, token: 'tok', expires_at: null, revoked: false };
 
 type Reply = { body?: unknown; status?: number; total?: number };
 export interface Call {
