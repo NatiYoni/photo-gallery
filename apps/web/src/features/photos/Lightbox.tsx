@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { ShareDialog } from '../albums/ShareDialog';
 import { useAuth } from '../auth/auth';
 import { CommentInput } from './CommentInput';
+import { ReactionButtons } from './ReactionButtons';
 
 function CommentItem({ comment, shareToken }: { comment: Comment; shareToken?: string | undefined }) {
   const [editing, setEditing] = useState(false);
@@ -138,6 +139,7 @@ export function PhotoView(props: PhotoViewProps) {
             </Button>
           </>
         )}
+        <ReactionButtons photoId={photo.id} shareToken={shareToken} />
         <Button size="sm" onClick={() => download.mutate()}>
           <Download size={14} /> Download
         </Button>

@@ -1,6 +1,6 @@
 import ExcelJS from 'exceljs';
 import { describe, expect, it, vi } from 'vitest';
-import { ADMIN, ALBUM, OWNER, albumsApi, as, fakeDb, photosApi } from '@gallery/server/testing';
+import { ADMIN, ALBUM, GUEST, OWNER, albumsApi, as, fakeDb, photosApi } from '@gallery/server/testing';
 import { buildReports } from '../src/app';
 import { describeFilters, toPdf, toXlsx } from '../src/export';
 import { handleUsage } from '../src/usage';
@@ -9,11 +9,17 @@ describe('report numbers', () => {
   it('puts together what the three services know', async () => {
     const { db } = fakeDb(({ path, query }) => (path === '/usage_events' ? { total: query.get('kind') === 'eq.view' ? 7 : 3 } : undefined));
     const res = await buildReports({ db, albums: albumsApi(), photos: photosApi() }).inject({ url: '/reports', headers: as(OWNER) });
-    expect(res.json()).toEqual([{ albumId: ALBUM, title: 'Trip', category: 'friends', photos: 1, views: 7, downloads: 3, storageBytes: 5 }]);
+    expect(res.json()).toEqual([{ albumId: ALBUM, title: 'Trip', category: 'friends', photos: 1, views: 7, downloads: 3, likes: 4, dislikes: 1, comments: 2, storageBytes: 5 }]);
+  });
+  it('shows the numbers of each photo to people who manage the album only', async () => {
+    const app = buildReports({ db: fakeDb().db, albums: albumsApi(), photos: photosApi() });
+    const get = (user: string) => app.inject({ url: `/reports/albums/${ALBUM}/photos`, headers: as(user) });
+    expect((await get(OWNER)).json()).toMatchObject([{ likes: 4, dislikes: 1, comments: 2 }]);
+    expect((await get(GUEST)).statusCode).toBe(404);
   });
   it('asks only for the albums of the user, and for all of them as an admin', async () => {
     const list = vi.fn(async () => []);
-    const app = buildReports({ db: fakeDb().db, albums: { list }, photos: photosApi() });
+    const app = buildReports({ db: fakeDb().db, albums: { ...albumsApi(), list }, photos: photosApi() });
     await app.inject({ url: '/reports?category=wedding', headers: as(OWNER) });
     await app.inject({ url: '/reports', headers: as(ADMIN) });
     expect(list.mock.calls).toEqual([[{ owner: OWNER, category: 'wedding' }], [{ owner: undefined, category: undefined }]]);
@@ -26,14 +32,14 @@ describe('report numbers', () => {
 });
 
 describe('report export', () => {
-  const rows = [{ albumId: 'a', title: '=1+1', category: 'friends' as const, photos: 1, views: 2, downloads: 3, storageBytes: 4 }];
+  const rows = [{ albumId: 'a', title: '=1+1', category: 'friends' as const, photos: 1, views: 2, downloads: 3, likes: 4, dislikes: 5, comments: 6, storageBytes: 4 }];
   it('produces PDF and XLSX files', async () => {
     expect((await toPdf(rows)).subarray(0, 4).toString()).toBe('%PDF');
     expect((await toXlsx(rows)).subarray(0, 2).toString()).toBe('PK');
   });
   it('shows the chosen dates and category, every album and the totals in Excel', async () => {
     const book = new ExcelJS.Workbook();
-    const two = [...rows, { ...rows[0]!, title: 'Trip', photos: 10, views: 20, downloads: 30, storageBytes: 3 * 1_048_576 }];
+    const two = [...rows, { ...rows[0]!, title: 'Trip', photos: 10, views: 20, downloads: 30, likes: 40, dislikes: 50, comments: 60, storageBytes: 3 * 1_048_576 }];
     const file = await toXlsx(two, { from: '2026-01-01', to: '2026-01-31', category: 'friends' });
     await book.xlsx.load(file as unknown as ArrayBuffer);
     const lines: unknown[][] = [];
@@ -42,10 +48,10 @@ describe('report export', () => {
       ['Dates (views and downloads)', '2026-01-01 to 2026-01-31'],
       ['Category', 'friends'],
       [],
-      ['Album', 'Category', 'Photos', 'Views', 'Downloads', 'Storage (MB)'],
-      ["'=1+1", 'friends', 1, 2, 3, 0],
-      ['Trip', 'friends', 10, 20, 30, 3],
-      ['Total', undefined, 11, 22, 33, 3],
+      ['Album', 'Category', 'Photos', 'Views', 'Downloads', 'Likes', 'Dislikes', 'Comments', 'Storage (MB)'],
+      ["'=1+1", 'friends', 1, 2, 3, 4, 5, 6, 0],
+      ['Trip', 'friends', 10, 20, 30, 40, 50, 60, 3],
+      ['Total', undefined, 11, 22, 33, 44, 55, 66, 3],
     ]);
   });
   it('says what is covered when only some filters are set, and works without albums', async () => {

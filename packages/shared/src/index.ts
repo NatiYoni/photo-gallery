@@ -36,6 +36,14 @@ export interface Comment {
   mine: boolean;
 }
 
+/** Likes and dislikes of one photo. `allowed` is false for photos in private albums. */
+export interface Reactions {
+  allowed: boolean;
+  likes: number;
+  dislikes: number;
+  mine: 'like' | 'dislike' | null;
+}
+
 export interface Notification {
   id: string;
   type: GalleryEvent['type'];
@@ -61,7 +69,20 @@ export interface ReportRow {
   photos: number;
   views: number;
   downloads: number;
+  likes: number;
+  dislikes: number;
+  comments: number;
   storageBytes: number;
+}
+
+/** One photo in the report of an album. */
+export interface PhotoNumbers {
+  photoId: string;
+  thumbUrl: string | null;
+  created_at: string;
+  likes: number;
+  dislikes: number;
+  comments: number;
 }
 
 export interface AdminUser {
@@ -108,6 +129,9 @@ export const shareInput = z.object({
 export const PRIVATE_LINK_HOURS = 24;
 export const roleInput = z.object({ role: z.enum(['owner', 'admin']) });
 export const commentInput = z.object({ body: z.string().trim().min(1).max(500) });
+
+/** Null takes the reaction back. */
+export const reactionInput = z.object({ value: z.enum(['like', 'dislike']).nullable() });
 
 /* Events: see docs/asyncapi.yaml */
 export const PHOTO_QUEUE = 'photo-process';

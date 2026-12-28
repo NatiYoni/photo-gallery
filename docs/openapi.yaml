@@ -88,6 +88,18 @@ paths:
   /photos/{id}/download:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get: { tags: [photos], summary: Short-lived download URL, security: [{}, { user: [] }, { share: [] }], responses: { '200': { description: URL } } }
+  /photos/{id}/reactions:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [photos], summary: 'Likes, dislikes and your own reaction', security: [{}, { user: [] }, { share: [] }], responses: { '200': { description: 'allowed, likes, dislikes, mine' }, '404': { description: Not found or no access } } }
+    post:
+      tags: [photos]
+      summary: Like or dislike a photo in a public album, or take it back with null
+      security: [{ user: [] }]
+      requestBody:
+        content:
+          application/json:
+            schema: { type: object, required: [value], properties: { value: { enum: [like, dislike, null] } } }
+      responses: { '200': { description: 'allowed, likes, dislikes, mine' }, '401': { description: Sign in required }, '403': { description: The album is private } }
   /photos/{id}/comments:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get: { tags: [photos], summary: Comments, security: [{}, { user: [] }, { share: [] }], responses: { '200': { description: Comments } } }
@@ -100,6 +112,9 @@ paths:
     delete: { tags: [photos], summary: Delete your own comment, security: [{ user: [] }], responses: { '204': { description: Deleted }, '404': { description: Not found or not yours } } }
   /reports:
     get: { tags: [reports], summary: 'Report, filters from, to, category', security: [{ user: [] }], responses: { '200': { description: Rows } } }
+  /reports/albums/{id}/photos:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [reports], summary: 'Likes, dislikes and comments of each photo of an album', security: [{ user: [] }], responses: { '200': { description: Photos }, '404': { description: Not found or not yours } } }
   /reports/export:
     get: { tags: [reports], summary: 'Export, format pdf or xlsx', security: [{ user: [] }], responses: { '200': { description: File } } }
   /albums/{id}/face-groups:
@@ -135,10 +150,13 @@ paths:
   /internal/albums/{id}/photos:
     parameters: [{ $ref: '#/components/parameters/id' }]
     delete: { tags: [photos], summary: 'Delete all photos of an album with their files, comments and faces', security: [{ service: [] }], responses: { '204': { description: Deleted }, '401': { description: For services only } } }
+  /internal/albums/{id}/photo-numbers:
+    parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [photos], summary: 'Likes, dislikes and comments of each photo of an album', security: [{ service: [] }], responses: { '200': { description: Photos }, '401': { description: For services only } } }
   /internal/albums/{id}/faces:
     parameters: [{ $ref: '#/components/parameters/id' }]
     delete: { tags: [photos], summary: Delete the face data of an album, security: [{ service: [] }], responses: { '204': { description: Deleted }, '401': { description: For services only } } }
   /internal/covers:
     post: { tags: [photos], summary: Signed URL of the newest thumbnail per album, security: [{ service: [] }], requestBody: { $ref: '#/components/requestBodies/AlbumIds' }, responses: { '200': { description: 'URL or null, by album id' }, '401': { description: For services only } } }
   /internal/totals:
-    post: { tags: [photos], summary: Number of photos and bytes per album, security: [{ service: [] }], requestBody: { $ref: '#/components/requestBodies/AlbumIds' }, responses: { '200': { description: 'photos and bytes, by album id' }, '401': { description: For services only } } }
+    post: { tags: [photos], summary: 'Number of photos, bytes, likes, dislikes and comments per album', security: [{ service: [] }], requestBody: { $ref: '#/components/requestBodies/AlbumIds' }, responses: { '200': { description: 'photos, bytes, likes, dislikes and comments, by album id' }, '401': { description: For services only } } }

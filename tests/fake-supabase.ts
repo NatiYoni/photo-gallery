@@ -72,7 +72,7 @@ async function tables(db: PGlite, req: Request, url: URL, table: string) {
   const value = (v: unknown) => `$${values.push(v)}`;
 
   const conditions = [...query]
-    .filter(([key]) => !['select', 'order', 'limit', 'offset', 'columns'].includes(key))
+    .filter(([key]) => !['select', 'order', 'limit', 'offset', 'columns', 'on_conflict'].includes(key))
     .map(([column, test]) => {
       const [, operator, operand] = /^(\w+)\.(.*)$/s.exec(test)!;
       if (operator === 'is' && operand === 'null') return `${name(column)} is null`;
@@ -84,8 +84,18 @@ async function tables(db: PGlite, req: Request, url: URL, table: string) {
   let sql: string;
   if (req.method === 'POST') {
     const body = [(await req.json()) as object].flat();
-    const given = Object.keys(body[0]!).map(name).join(', ');
-    sql = `insert into ${target} (${given}) select ${given} from jsonb_populate_recordset(null::${target}, ${value(JSON.stringify(body))}::jsonb) returning ${columns}`;
+    const names = Object.keys(body[0]!).map(name);
+    const given = names.join(', ');
+    let conflict = '';
+    if (prefer.includes('resolution=merge-duplicates')) {
+      const key = await db.query<{ column: string }>(
+        `select a.attname as column from pg_index i join pg_attribute a on a.attrelid = i.indrelid and a.attnum = any(i.indkey)
+         where i.indisprimary and i.indrelid = $1::regclass`,
+        [target],
+      );
+      conflict = `on conflict (${key.rows.map((r) => name(r.column)).join(', ')}) do update set ${names.map((n) => `${n} = excluded.${n}`).join(', ')}`;
+    }
+    sql = `insert into ${target} (${given}) select ${given} from jsonb_populate_recordset(null::${target}, ${value(JSON.stringify(body))}::jsonb) ${conflict} returning ${columns}`;
   } else if (req.method === 'PATCH') {
     const body = (await req.json()) as object;
     const record = `jsonb_populate_record(null::${target}, ${value(JSON.stringify(body))}::jsonb)`;

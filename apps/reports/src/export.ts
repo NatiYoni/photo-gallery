@@ -16,8 +16,16 @@ export function describeFilters({ from, to, category }: ReportFilters) {
 }
 
 export function totalsOf(rows: ReportRow[]) {
-  const sum = (key: 'photos' | 'views' | 'downloads' | 'storageBytes') => rows.reduce((total, r) => total + r[key], 0);
-  return { photos: sum('photos'), views: sum('views'), downloads: sum('downloads'), storageBytes: sum('storageBytes') };
+  const sum = (key: keyof Omit<ReportRow, 'albumId' | 'title' | 'category'>) => rows.reduce((total, r) => total + r[key], 0);
+  return {
+    photos: sum('photos'),
+    views: sum('views'),
+    downloads: sum('downloads'),
+    likes: sum('likes'),
+    dislikes: sum('dislikes'),
+    comments: sum('comments'),
+    storageBytes: sum('storageBytes'),
+  };
 }
 
 export async function toXlsx(rows: ReportRow[], filters: ReportFilters = {}): Promise<Buffer> {
@@ -29,6 +37,9 @@ export async function toXlsx(rows: ReportRow[], filters: ReportFilters = {}): Pr
     { header: 'Photos', key: 'photos', width: 10 },
     { header: 'Views', key: 'views', width: 10 },
     { header: 'Downloads', key: 'downloads', width: 12 },
+    { header: 'Likes', key: 'likes', width: 10 },
+    { header: 'Dislikes', key: 'dislikes', width: 10 },
+    { header: 'Comments', key: 'comments', width: 12 },
     { header: 'Storage (MB)', key: 'storage', width: 14 },
   ];
   // Prefix formula-like titles so spreadsheet apps treat them as text.
@@ -52,7 +63,7 @@ export function toPdf(rows: ReportRow[], filters: ReportFilters = {}): Promise<B
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
     const numbers = (r: Omit<ReportRow, 'albumId' | 'title' | 'category'>) =>
-      `Photos ${r.photos} · Views ${r.views} · Downloads ${r.downloads} · Storage ${mb(r.storageBytes)} MB`;
+      `Photos ${r.photos} · Views ${r.views} · Downloads ${r.downloads} · Likes ${r.likes} · Dislikes ${r.dislikes} · Comments ${r.comments} · Storage ${mb(r.storageBytes)} MB`;
     const about = describeFilters(filters);
     doc.fontSize(22).text('Gallery report');
     doc.fontSize(10).text(`Dates (views and downloads): ${about.dates}`).text(`Category: ${about.category}`).moveDown();

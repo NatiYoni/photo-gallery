@@ -1,15 +1,23 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { PhotoNumbers } from '@gallery/shared';
 import { allRows, internalRoutes, must } from '@gallery/server';
 import type { PhotoDeps, PhotoRow } from './photos';
 
 const albumList = z.object({ albumIds: z.array(z.uuid()) });
+type NumbersRow = Pick<PhotoRow, 'id' | 'thumb_path' | 'bytes' | 'created_at'> & Pick<PhotoNumbers, 'likes' | 'dislikes' | 'comments'>;
 type IdParams = { Params: { id: string } };
 
 /** Implements PhotosApi for the album and report services. */
 export function photoInternalRoutes(app: FastifyInstance, { db, serviceToken }: PhotoDeps) {
   const forEach = async <T>(albumIds: string[], answer: (albumId: string) => Promise<T>) =>
     Object.fromEntries(await Promise.all(albumIds.map(async (id) => [id, await answer(id)] as const)));
+
+  /** Reads the view that counts the likes, dislikes and comments of every photo. */
+  const numbersOf = (albumId: string) =>
+    allRows<NumbersRow>((from, to) =>
+      db.from('photo_numbers').select('*', { count: 'exact' }).eq('album_id', albumId).order('created_at', { ascending: false }).order('id').range(from, to),
+    );
 
   internalRoutes(app, serviceToken, (internal) => {
     internal.post('/internal/covers', async (req) =>
@@ -29,12 +37,25 @@ export function photoInternalRoutes(app: FastifyInstance, { db, serviceToken }: 
 
     internal.post('/internal/totals', async (req) =>
       forEach(albumList.parse(req.body).albumIds, async (albumId) => {
-        const photos = await allRows<{ bytes: number }>((from, to) =>
-          db.from('photos').select('bytes', { count: 'exact' }).eq('album_id', albumId).order('id').range(from, to),
-        );
-        return { photos: photos.length, bytes: photos.reduce((sum, p) => sum + p.bytes, 0) };
+        const rows = await numbersOf(albumId);
+        const sum = (key: 'bytes' | 'likes' | 'dislikes' | 'comments') => rows.reduce((total, row) => total + row[key], 0);
+        return { photos: rows.length, bytes: sum('bytes'), likes: sum('likes'), dislikes: sum('dislikes'), comments: sum('comments') };
       }),
     );
+
+    internal.get<IdParams>('/internal/albums/:id/photo-numbers', async (req): Promise<PhotoNumbers[]> => {
+      const rows = await numbersOf(req.params.id);
+      return Promise.all(
+        rows.map(async ({ id, thumb_path, created_at, likes, dislikes, comments }) => ({
+          photoId: id,
+          thumbUrl: thumb_path ? ((await db.storage.from('thumbnails').createSignedUrl(thumb_path, 3600)).data?.signedUrl ?? null) : null,
+          created_at,
+          likes,
+          dislikes,
+          comments,
+        })),
+      );
+    });
 
     internal.delete<IdParams>('/internal/albums/:id/photos', async (req, reply) => {
       const photos = await allRows<Pick<PhotoRow, 'original_path' | 'thumb_path' | 'preview_path'>>((from, to) =>
