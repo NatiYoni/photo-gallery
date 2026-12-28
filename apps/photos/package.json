@@ -1,0 +1,20 @@
+{
+  "name": "@gallery/photos",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch --env-file=../../.env src/main.ts",
+    "start": "tsx src/main.ts",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@fastify/multipart": "^10.1.10",
+    "@gallery/server": "1.0.0",
+    "@gallery/shared": "1.0.0",
+    "bullmq": "^6.9.2",
+    "fastify": "^5.12.10",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
+  }
+}
