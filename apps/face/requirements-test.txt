@@ -1,0 +1,7 @@
+# Without insightface and its 300 MB model: the tests use a stand-in for it.
+fastapi
+python-multipart
+opencv-python-headless
+numpy
+httpx
+pytest
