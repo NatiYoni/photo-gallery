@@ -20,7 +20,7 @@ Each component runs in its own container.
 
 **Granularity:** a component is split only where the responsibility differs.
 
-- Comments and face groups are part of the photo service, because they belong to photos and use the same access check.
+- Comments, likes and face groups are part of the photo service, because they belong to photos and use the same access check.
 - Administration is part of the report service, because both cover the whole gallery.
 - The image worker belongs to the photo component. It runs separately, because image processing is CPU intensive, but uses the same schema.
 
@@ -35,7 +35,7 @@ Each service owns one database schema and does not access the others.
 | Schema | Tables | Used by |
 |---|---|---|
 | `albums` | `albums`, `share_links`, `link_visitors`, `pending_events` | Album service |
-| `photos` | `photos`, `comments`, `faces`, `pending_events` | Photo service, image worker |
+| `photos` | `photos`, `comments`, `reactions`, `faces`, `pending_events`, view `photo_numbers` | Photo service, image worker |
 | `notifications` | `notifications` | Notification service |
 | `reports` | `usage_events` | Report service |
 
@@ -93,6 +93,7 @@ Events state what happened, for example `comment.created`. The notification serv
 - One shared function decides who can view an album: the owner, administrators, visitors of public albums and holders of a valid share link.
 - A share link opens an album or one photo. A link to one photo gives no access to the rest of the album. Links to a private album last 1 day at most.
 - The owner sees the name of a signed-in person who opens a link, and that person is told so on the page. Guests stay anonymous.
+- Signed-in people can like or dislike photos in public albums, once per photo.
 - Requests without access receive 404 instead of 403, so the existence of a private album is not revealed.
 - Roles are stored in app metadata, which users cannot edit.
 - Administrators can open, change and delete all albums. They cannot change their own role, so the last administrator cannot remove their own access.

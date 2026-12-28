@@ -55,6 +55,23 @@ describe('comment events', () => {
   });
 });
 
+describe('likes and dislikes', () => {
+  const react = (value: unknown, headers = {}) => ({ method: 'POST' as const, url: `/photos/${PHOTO}/reactions`, headers, payload: { value } });
+
+  it('need an account, a public album and a known value', async () => {
+    const { deps, made } = setup();
+    const app = await buildPhotos(deps);
+    expect((await app.inject(react('like'))).statusCode).toBe(401);
+    expect((await app.inject(react('love', as(GUEST)))).statusCode).toBe(400);
+    const hidden = await buildPhotos({ ...deps, albums: albumsApi({ visibility: 'private' }) });
+    expect((await hidden.inject(react('like', as(GUEST)))).statusCode).toBe(404);
+    expect((await hidden.inject(react('like', as(OWNER)))).statusCode).toBe(403);
+    expect(made('/reactions')).toHaveLength(0);
+    expect((await app.inject(react('like', as(GUEST)))).statusCode).toBe(200);
+    expect(JSON.parse(made('/reactions')[0]!.body)).toEqual({ photo_id: PHOTO, user_id: GUEST, value: 'like' });
+  });
+});
+
 describe('own comments', () => {
   const COMMENT = '66666666-6666-4666-8666-666666666666';
   const url = `/photos/${PHOTO}/comments/${COMMENT}`;
@@ -136,12 +153,12 @@ describe('answers for other services', () => {
   });
   it('count every photo when the database returns 1000 rows at most', async () => {
     const { deps } = setup(({ path, query }) => {
-      if (path !== '/photos') return undefined;
+      if (path !== '/photo_numbers') return undefined;
       const rest = 2500 - Number(query.get('offset') ?? 0);
-      return { body: Array.from({ length: Math.min(rest, 1000) }, () => ({ bytes: 10 })), total: 2500 };
+      return { body: Array.from({ length: Math.min(rest, 1000) }, () => ({ bytes: 10, likes: 1, dislikes: 0, comments: 2 })), total: 2500 };
     });
     const res = await (await buildPhotos(deps)).inject({ ...totals, headers: asService });
-    expect(res.json()).toEqual({ [ALBUM]: { photos: 2500, bytes: 25_000 } });
+    expect(res.json()).toEqual({ [ALBUM]: { photos: 2500, bytes: 25_000, likes: 2500, dislikes: 0, comments: 5000 } });
   });
   it('keep the rows when the files of an album cannot be deleted', async () => {
     const { deps, made } = setup(({ path, method }) =>

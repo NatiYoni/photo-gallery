@@ -24,6 +24,7 @@ All settings are read from the `.env` file in the repository root.
    | `003_share_first_opened.sql` | Tracks the first use of a share link |
    | `004_service_schemas.sql` | One schema per service |
    | `005_photo_share_links.sql` | Links to one photo, visitors of a link |
+   | `006_photo_reactions.sql` | Likes and dislikes, numbers per photo |
 
    In an existing project, run only the files that have not been applied yet.
 4. **Data API settings:** add `albums`, `photos`, `notifications` and `reports` to **Exposed schemas**. The services cannot reach their tables without this setting.

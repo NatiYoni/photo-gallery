@@ -9,10 +9,11 @@ A component-based web application for collecting, organising and sharing photo a
 - Drag-and-drop upload of JPEG, PNG and WebP files up to 15 MB
 - Background processing into thumbnails and previews, with location metadata removed and failed photos retried on request
 - Lightbox with keyboard navigation, downloads and comments that authors can edit or delete
+- Likes and dislikes on photos in public albums
 - Share links to an album or one photo, with expiry, revocation and QR codes
 - Live in-app notifications with an unread count, and optional e-mail
 - Optional face grouping, off by default
-- Reports on views, downloads and storage, with date and category filters and PDF and Excel export
+- Reports on views, downloads, likes, comments and storage, with date and category filters and PDF and Excel export
 - Administration of users, roles and albums
 - Responsive layout that respects reduced-motion settings
 

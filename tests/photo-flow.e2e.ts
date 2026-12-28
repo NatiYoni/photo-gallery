@@ -245,6 +245,22 @@ it('a link to one photo opens that photo and nothing else, and names the visitor
   expect(push).toHaveBeenCalledWith(OWNER, expect.objectContaining({ message: 'Friend opened your share link for "Trip"' }));
 });
 
+it('people like public photos once, and the report counts them per photo', async () => {
+  const album = await newAlbum({ category: 'exhibition', visibility: 'public' });
+  const { id } = (await upload(album, await picture())).json;
+  await told('photo.processed');
+  const react = (user: string, value: string | null) => call('POST', `/photos/${id}/reactions`, user, { value });
+  await react(OWNER, 'like');
+  await react(FRIEND, 'like');
+  expect((await react(FRIEND, 'dislike')).json).toEqual({ allowed: true, likes: 1, dislikes: 1, mine: 'dislike' });
+  await call('POST', `/photos/${id}/comments`, FRIEND, { body: 'Nice 🎉' });
+  const numbers = { likes: 1, dislikes: 1, comments: 1 };
+  expect((await call('GET', '/reports?category=exhibition', OWNER)).json).toMatchObject([numbers]);
+  expect((await call('GET', `/reports/albums/${album}/photos`, OWNER)).json).toMatchObject([{ photoId: id, ...numbers }]);
+  expect((await call('GET', `/reports/albums/${album}/photos`, FRIEND)).status).toBe(404);
+  expect((await react(FRIEND, null)).json).toEqual({ allowed: true, likes: 1, dislikes: 0, mine: null });
+});
+
 it('turning face grouping off deletes the face data', async () => {
   const album = await newAlbum({ face_grouping: true });
   const { id } = (await upload(album, await picture())).json;

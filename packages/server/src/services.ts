@@ -1,7 +1,7 @@
 // How the services ask each other for data. No service reads the tables of another one.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import type { Album, Category } from '@gallery/shared';
+import type { Album, Category, PhotoNumbers } from '@gallery/shared';
 import { HttpError } from './context';
 import { env } from './runtime';
 
@@ -19,10 +19,19 @@ export interface AlbumsApi {
   list(filter: { owner?: string | undefined; category?: Category | undefined }): Promise<Album[]>;
 }
 
+export interface PhotoTotals {
+  photos: number;
+  bytes: number;
+  likes: number;
+  dislikes: number;
+  comments: number;
+}
+
 /** What the photo service does for the other services. Results are listed by album id. */
 export interface PhotosApi {
   covers(albumIds: string[]): Promise<Record<string, string | null>>;
-  totals(albumIds: string[]): Promise<Record<string, { photos: number; bytes: number }>>;
+  totals(albumIds: string[]): Promise<Record<string, PhotoTotals>>;
+  numbers(albumId: string): Promise<PhotoNumbers[]>;
   deleteAlbum(albumId: string): Promise<void>;
   deleteFaces(albumId: string): Promise<void>;
 }
@@ -85,7 +94,9 @@ export function photosClient(baseUrl: string, token: string): PhotosApi {
     covers: async (albumIds) =>
       (await (await call('POST', '/internal/covers', { body: { albumIds } })).json()) as Record<string, string | null>,
     totals: async (albumIds) =>
-      (await (await call('POST', '/internal/totals', { body: { albumIds } })).json()) as Record<string, { photos: number; bytes: number }>,
+      (await (await call('POST', '/internal/totals', { body: { albumIds } })).json()) as Record<string, PhotoTotals>,
+    numbers: async (albumId) =>
+      (await (await call('GET', `/internal/albums/${encodeURIComponent(albumId)}/photo-numbers`)).json()) as PhotoNumbers[],
     // Removing the files of a large album takes a while.
     deleteAlbum: async (albumId) =>
       void (await call('DELETE', `/internal/albums/${encodeURIComponent(albumId)}/photos`, { timeoutMs: 120_000 })),

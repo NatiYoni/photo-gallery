@@ -69,7 +69,8 @@ export const albumsApi = (found: Partial<Album> = {}): AlbumsApi => ({
 });
 export const photosApi = (own: Partial<PhotosApi> = {}): PhotosApi => ({
   covers: async (ids) => Object.fromEntries(ids.map((id) => [id, '/signed'])),
-  totals: async (ids) => Object.fromEntries(ids.map((id) => [id, { photos: 1, bytes: 5 }])),
+  totals: async (ids) => Object.fromEntries(ids.map((id) => [id, { photos: 1, bytes: 5, likes: 4, dislikes: 1, comments: 2 }])),
+  numbers: async () => [{ photoId: PHOTO, thumbUrl: '/signed', created_at: '2026-01-01', likes: 4, dislikes: 1, comments: 2 }],
   deleteAlbum: async () => {},
   deleteFaces: async () => {},
   ...own,

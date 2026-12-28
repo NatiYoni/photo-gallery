@@ -68,7 +68,7 @@ describe('who can reach the tables', () => {
   });
   it('refuses the browser, signed in or not, and accepts the services', async () => {
     for (const schema of SCHEMAS) {
-      for (const { tablename } of await rows(`select tablename from pg_tables where schemaname = '${schema}'`)) {
+      for (const { tablename } of await rows(`select tablename from pg_tables where schemaname = '${schema}' union select viewname from pg_views where schemaname = '${schema}'`)) {
         const read = `select * from ${schema}.${tablename as string}`;
         for (const role of ['anon', 'authenticated']) await expect(as(role, read)).rejects.toThrow(/permission denied/);
         await expect(as('service_role', read)).resolves.toBeInstanceOf(Array);
@@ -96,7 +96,7 @@ describe('each service owns its data', () => {
     ['reports', 'reports'],
   ];
   it.each(programs)('%s opens only the schema "%s" and uses only tables in it', async (folder, schema) => {
-    const own = (await rows(`select tablename from pg_tables where schemaname = '${schema}'`)).map((r) => r.tablename);
+    const own = (await rows(`select tablename from pg_tables where schemaname = '${schema}' union select viewname from pg_views where schemaname = '${schema}'`)).map((r) => r.tablename);
     const src = new URL(`../../apps/${folder}/src/`, import.meta.url);
     const code = readdirSync(src).map((file) => readFileSync(new URL(file, src), 'utf8')).join('\n');
     expect([...code.matchAll(/connectDb\((.*?)\)/g)].map((m) => m[1])).toEqual([`'${schema}'`]);
