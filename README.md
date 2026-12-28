@@ -152,6 +152,8 @@ npm run smoke      # requires a running gallery and the Supabase keys in .env
 2. `WEB_ORIGIN` and `API_URL` set to the public addresses
 3. E-mail confirmation and backups enabled in Supabase
 
+For free hosting on Render and Vercel, see part 5 of [`docs/SETUP.md`](docs/SETUP.md).
+
 ## Limitations
 
 - The schemas share one Supabase project and one secret key. Data ownership is enforced by code and tests, not by database permissions.
