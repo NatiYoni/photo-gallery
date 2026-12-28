@@ -2,7 +2,13 @@ import { Smile } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Input } from '@/components/ui';
 
-const EMOJIS = ['😀', '😂', '😍', '🥰', '😎', '🤩', '😮', '😢', '😡', '🤔', '🙏', '👍', '👎', '👏', '🙌', '💪', '❤️', '🔥', '🎉', '💯', '✨', '📸', '🌹', '☕'];
+const EMOJIS = [
+  '😀 😄 😁 😂 🤣 😊 😇 🙂 😉 😍 🥰 😘 😋 😎 🤩 🥳',
+  '😮 😲 🤯 🥺 😢 😭 😅 😴 🤔 🙄 😏 😬 😡 🤗 🤭 🤫',
+  '👍 👎 👏 🙌 🙏 🤝 💪 👌 ✌️ 👋 👀 🫶 ❤️ 🧡 💛 💚',
+  '💙 💜 🖤 💔 🔥 🎉 🎂 🎁 🏆 💯 ✨ ⭐ 📸 🎨 🌹 🌻',
+  '☀️ 🌈 🌍 🕊️ 🐮 🐶 🐱 🦁 ☕ 🍕 🎵 ⚽ ✅ ❌ ❓ 🇪🇹',
+].flatMap((row) => row.split(' '));
 const MAX = 500;
 
 /** The comment field with an emoji button. Emojis are normal text, so they are saved like any other comment. */
@@ -45,7 +51,7 @@ export function CommentInput({ label, defaultValue, autoFocus }: { label: string
         </button>
       </div>
       {open && (
-        <div role="group" aria-label="Choose an emoji" className="mt-2 grid grid-cols-6 rounded-xl border border-neutral-300 bg-white p-1 sm:grid-cols-8">
+        <div role="group" aria-label="Choose an emoji" className="mt-2 grid max-h-44 grid-cols-6 overflow-y-auto rounded-xl border border-neutral-300 bg-white p-1 sm:grid-cols-8">
           {EMOJIS.map((emoji) => (
             <button key={emoji} type="button" aria-label={emoji} onClick={() => insert(emoji)} className="cursor-pointer rounded-lg p-1.5 text-xl hover:bg-mist">
               {emoji}
