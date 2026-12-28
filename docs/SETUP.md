@@ -85,3 +85,13 @@ cd apps/face
 pip install -r requirements-test.txt
 python -m pytest
 ```
+
+## 5. Put it online
+
+The backend runs on Render and the web app on Vercel, both on free plans. The gateway, the four services and the image worker share one container there (`deploy/start.ts`), because the free plan offers one small container.
+
+1. **Render:** create a Blueprint from this repository. It reads `render.yaml` and asks for `SUPABASE_URL`, `SUPABASE_SECRET_KEY` and `WEB_ORIGIN` (the Vercel address, without a slash at the end).
+2. **Vercel:** import this repository and set `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and `API_URL` (the Render address). They are built into the web app, so redeploy after changing them. Never enter the secret key here.
+3. **Supabase, Authentication > URL Configuration:** set the Site URL to the Vercel address and add `<Vercel address>/reset-password` to the redirect URLs.
+
+Limits of the free setup: the backend sleeps after 15 minutes without visitors and needs about a minute to wake up, and face grouping is not available.

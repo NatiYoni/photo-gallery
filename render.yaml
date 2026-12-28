@@ -1,0 +1,30 @@
+# Backend on Render's free plan: one web service and one Redis. The web app is on Vercel (vercel.json).
+services:
+  - type: web
+    name: photo-gallery-p11-api
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      # The address of the web app on Vercel, without a slash at the end.
+      - key: WEB_ORIGIN
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: photo-gallery-p11-redis
+          property: connectionString
+
+  - type: keyvalue
+    name: photo-gallery-p11-redis
+    plan: free
+    region: frankfurt
+    # A full Redis must refuse new jobs instead of silently deleting waiting ones.
+    maxmemoryPolicy: noeviction
+    ipAllowList: [] # only reachable from inside Render
