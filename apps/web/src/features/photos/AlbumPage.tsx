@@ -202,7 +202,7 @@ export function AlbumPage({ albumId: fixedId, shareToken }: { albumId?: string; 
         <Lightbox
           key={active.id}
           photo={active}
-          canManage={canManage}
+          managed={canManage ? album.data : undefined}
           shareToken={shareToken}
           onStep={openable.length > 1 ? step : undefined}
           onClose={() => setActiveId(null)}
@@ -213,7 +213,7 @@ export function AlbumPage({ albumId: fixedId, shareToken }: { albumId?: string; 
           }}
         />
       )}
-      {canManage && <ShareDialog albumId={albumId} open={sharing} onClose={() => setSharing(false)} />}
+      {canManage && <ShareDialog album={album.data} open={sharing} onClose={() => setSharing(false)} />}
       {canManage && <EditAlbumDialog album={album.data} open={editing} onClose={() => setEditing(false)} />}
     </div>
   );

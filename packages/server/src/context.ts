@@ -87,14 +87,17 @@ export async function allRows<T>(
   }
 }
 
-/** 404 (not 403) so private album ids are not confirmed to strangers. */
-export async function viewableAlbum(deps: AccessDeps, req: FastifyRequest, albumId: string) {
+/**
+ * 404 (not 403) so private album ids are not confirmed to strangers.
+ * Pass the photo id when the request is about one photo, because a link can be for that photo only.
+ */
+export async function viewableAlbum(deps: AccessDeps, req: FastifyRequest, albumId: string, photoId?: string) {
   const token = req.headers['x-share-token'];
   const [found, user] = await Promise.all([
     deps.albums.find(albumId, typeof token === 'string' ? token : undefined),
     optionalUser(deps, req),
   ]);
-  if (!found || !canViewAlbum({ album: found.album, userId: user?.id, role: user?.role, link: found.link ?? undefined })) {
+  if (!found || !canViewAlbum({ album: found.album, userId: user?.id, role: user?.role, link: found.link ?? undefined, photoId })) {
     throw new HttpError(404, 'Not found');
   }
   return { album: found.album, user };

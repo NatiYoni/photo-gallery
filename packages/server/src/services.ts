@@ -7,6 +7,7 @@ import { env } from './runtime';
 
 export interface ShareAccess {
   album_id: string;
+  photo_id: string | null;
   expires_at: string | null;
   revoked: boolean;
 }

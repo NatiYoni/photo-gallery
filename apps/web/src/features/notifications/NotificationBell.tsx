@@ -69,7 +69,7 @@ export function NotificationBell({ userId }: { userId: string }) {
             initial={{ opacity: 0, y: -8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
-            className="absolute right-0 mt-2 max-h-80 w-72 overflow-y-auto rounded-2xl bg-white p-2 shadow-2xl ring-1 ring-black/5"
+            className="absolute right-0 mt-2 max-h-80 w-72 overflow-y-auto whitespace-normal break-words rounded-2xl bg-white p-2 shadow-2xl ring-1 ring-black/5"
           >
             {items.length === 0 && <li className="p-3 text-sm text-mute">No notifications yet.</li>}
             {items.some((n) => n.read) && (

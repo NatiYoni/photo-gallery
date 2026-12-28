@@ -53,7 +53,9 @@ describe('who is told what', () => {
   });
   it('tells the owner about an admin link and an opened link', () => {
     expect(messageFor({ ...share, actorId: ADMIN })).toMatch(/admin created/);
-    expect(messageFor({ type: 'share.opened', shareId: PHOTO, ...about })).toMatch(/opened your share link/);
+    const opened = { type: 'share.opened' as const, shareId: PHOTO, ...about };
+    expect(messageFor({ ...opened, visitorName: null })).toBe('Someone opened your share link for "Trip"');
+    expect(messageFor({ ...opened, visitorName: 'Abebe' })).toBe('Abebe opened your share link for "Trip"');
   });
   it('refuses an event that breaks the contract', async () => {
     await expect(handleEvent(setup().deps, { type: 'comment.created' })).rejects.toThrow();

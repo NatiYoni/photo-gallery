@@ -1,10 +1,11 @@
-import type { Comment, Photo } from '@gallery/shared';
+import type { Album, Comment, Photo } from '@gallery/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Download, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Share2, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { Button, Dialog, ErrorText } from '@/components/ui';
 import { api } from '@/lib/api';
+import { ShareDialog } from '../albums/ShareDialog';
 import { useAuth } from '../auth/auth';
 import { CommentInput } from './CommentInput';
 
@@ -63,14 +64,27 @@ function CommentItem({ comment, shareToken }: { comment: Comment; shareToken?: s
   );
 }
 
-export function Lightbox(props: {
+interface PhotoViewProps {
   photo: Photo;
-  canManage: boolean;
+  /** The album of the photo, if the user may manage it. */
+  managed?: Album | undefined;
   shareToken?: string | undefined;
-  onClose: () => void;
-  onDeleted: () => void;
+  onDeleted?: () => void;
   onStep?: ((by: number) => void) | undefined;
-}) {
+}
+
+export function Lightbox({ onClose, ...props }: PhotoViewProps & { onClose: () => void }) {
+  return (
+    <Dialog open onClose={onClose} title="Photo" wide>
+      <PhotoView {...props} />
+    </Dialog>
+  );
+}
+
+/** The photo with its buttons and comments. Used in the lightbox and on the page of a shared photo. */
+export function PhotoView(props: PhotoViewProps) {
+  const [sharing, setSharing] = useState(false);
+  const { pathname } = useLocation();
   const { photo, shareToken } = props;
   const signedIn = useAuth((s) => s.session !== null);
   const queryClient = useQueryClient();
@@ -89,12 +103,12 @@ export function Lightbox(props: {
   });
   const remove = useMutation({
     mutationFn: () => api(`/photos/${photo.id}`, { method: 'DELETE' }),
-    onSuccess: props.onDeleted,
+    onSuccess: () => props.onDeleted?.(),
   });
 
   const { onStep } = props;
   useEffect(() => {
-    if (!onStep) return;
+    if (!onStep || sharing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement) return;
       if (e.key === 'ArrowLeft') onStep(-1);
@@ -102,7 +116,7 @@ export function Lightbox(props: {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onStep]);
+  }, [onStep, sharing]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -111,7 +125,7 @@ export function Lightbox(props: {
   }
 
   return (
-    <Dialog open onClose={props.onClose} title="Photo" wide>
+    <>
       <img src={photo.previewUrl ?? ''} alt="" className="max-h-[60vh] w-full rounded-2xl object-contain" />
       <div className="my-3 flex flex-wrap gap-2">
         {onStep && (
@@ -127,10 +141,15 @@ export function Lightbox(props: {
         <Button size="sm" onClick={() => download.mutate()}>
           <Download size={14} /> Download
         </Button>
-        {props.canManage && (
-          <Button size="sm" variant="secondary" onClick={() => window.confirm('Delete this photo?') && remove.mutate()}>
-            <Trash2 size={14} /> Delete
-          </Button>
+        {props.managed && (
+          <>
+            <Button size="sm" variant="secondary" onClick={() => setSharing(true)}>
+              <Share2 size={14} /> Share
+            </Button>
+            <Button size="sm" variant="secondary" onClick={() => window.confirm('Delete this photo?') && remove.mutate()}>
+              <Trash2 size={14} /> Delete
+            </Button>
+          </>
         )}
       </div>
       <ErrorText error={download.error ?? remove.error ?? add.error ?? comments.error} />
@@ -146,12 +165,13 @@ export function Lightbox(props: {
         </form>
       ) : (
         <p className="mt-3 text-sm text-mute">
-          <Link to="/login" className="text-accent">
+          <Link to="/login" state={{ from: pathname }} className="text-accent">
             Sign in
           </Link>{' '}
           to comment.
         </p>
       )}
-    </Dialog>
+      {props.managed && <ShareDialog album={props.managed} photoId={photo.id} open={sharing} onClose={() => setSharing(false)} />}
+    </>
   );
 }

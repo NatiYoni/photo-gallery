@@ -57,7 +57,7 @@ paths:
   /albums/{id}/shares:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get: { tags: [albums], summary: Active share links, security: [{ user: [] }], responses: { '200': { description: Links } } }
-    post: { tags: [albums], summary: 'Create link and QR, body expiresInHours (number or null)', security: [{ user: [] }], responses: { '201': { description: Created } } }
+    post: { tags: [albums], summary: 'Create link and QR, body expiresInHours (number or null, at most 24 for a private album) and optional photoId for a link to one photo', security: [{ user: [] }], responses: { '201': { description: Created }, '400': { description: Invalid input or too long for a private album } } }
   /albums/{id}/shares/{shareId}:
     parameters:
       - $ref: '#/components/parameters/id'
@@ -65,7 +65,7 @@ paths:
     delete: { tags: [albums], summary: Revoke link, security: [{ user: [] }], responses: { '204': { description: Revoked } } }
   /shared/{token}:
     parameters: [{ name: token, in: path, required: true, schema: { type: string } }]
-    get: { tags: [albums], summary: Resolve share token, responses: { '200': { description: Album id }, '404': { description: Invalid or expired } } }
+    get: { tags: [albums], summary: Resolve share token, responses: { '200': { description: 'albumId, and photoId when the link is for one photo' }, '404': { description: Invalid or expired } } }
   /albums/{id}/photos:
     parameters: [{ $ref: '#/components/parameters/id' }]
     get: { tags: [photos], summary: Photos with signed URLs, security: [{}, { user: [] }, { share: [] }], responses: { '200': { description: Photos } } }
@@ -80,6 +80,7 @@ paths:
       responses: { '202': { description: Accepted for processing }, '415': { description: Wrong type }, '503': { description: Processing queue unavailable, upload undone } }
   /photos/{id}:
     parameters: [{ $ref: '#/components/parameters/id' }]
+    get: { tags: [photos], summary: One photo with signed URLs, security: [{}, { user: [] }, { share: [] }], responses: { '200': { description: Photo }, '404': { description: Not found or no access } } }
     delete: { tags: [photos], summary: Delete photo, security: [{ user: [] }], responses: { '204': { description: Deleted } } }
   /photos/{id}/retry:
     parameters: [{ $ref: '#/components/parameters/id' }]

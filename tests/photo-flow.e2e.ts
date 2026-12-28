@@ -225,6 +225,26 @@ it('a private album opens with its link only, and only the author changes a comm
   expect((await call('GET', `/photos/${id}/comments`, OWNER)).json).toEqual([]);
 });
 
+it('a link to one photo opens that photo and nothing else, and names the visitor', async () => {
+  const album = await newAlbum();
+  const [first, second] = [(await upload(album, await picture())).json.id, (await upload(album, await picture())).json.id];
+  await told('photo.processed', 2);
+  expect((await call('POST', `/albums/${album}/shares`, OWNER, { expiresInHours: 48 })).status).toBe(400);
+  const { token } = (await call<{ token: string }>('POST', `/albums/${album}/shares`, OWNER, { expiresInHours: 24, photoId: first })).json;
+  const withLink = { 'x-share-token': token };
+  for (let visit = 0; visit < 2; visit++) {
+    expect((await call('GET', `/shared/${token}`, FRIEND)).json).toEqual({ albumId: album, photoId: first });
+  }
+  const status = async (path: string) => (await call('GET', path, FRIEND, undefined, withLink)).status;
+  for (const path of ['', '/comments', '/download']) {
+    expect(await status(`/photos/${first}${path}`)).toBe(200);
+    expect(await status(`/photos/${second}${path}`)).toBe(404);
+  }
+  expect([await status(`/albums/${album}`), await status(`/albums/${album}/photos`)]).toEqual([404, 404]);
+  await told('share.opened');
+  expect(push).toHaveBeenCalledWith(OWNER, expect.objectContaining({ message: 'Friend opened your share link for "Trip"' }));
+});
+
 it('turning face grouping off deletes the face data', async () => {
   const album = await newAlbum({ face_grouping: true });
   const { id } = (await upload(album, await picture())).json;

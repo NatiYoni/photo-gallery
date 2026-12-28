@@ -47,6 +47,8 @@ export interface Notification {
 export interface ShareLink {
   id: string;
   album_id: string;
+  /** Set when the link opens one photo instead of the whole album. */
+  photo_id: string | null;
   token: string;
   expires_at: string | null;
   revoked: boolean;
@@ -100,7 +102,10 @@ export const albumPatch = z
   .partial();
 export const shareInput = z.object({
   expiresInHours: z.number().int().positive().max(24 * 365).nullable(),
+  photoId: z.uuid().nullable().default(null),
 });
+/** Links to private albums end after a day at the latest. */
+export const PRIVATE_LINK_HOURS = 24;
 export const roleInput = z.object({ role: z.enum(['owner', 'admin']) });
 export const commentInput = z.object({ body: z.string().trim().min(1).max(500) });
 
@@ -128,8 +133,15 @@ export const galleryEvent = z.discriminatedUnion('type', [
     ...aboutAlbum,
   }),
   z.object({ type: z.literal('share.created'), shareId: z.uuid(), actorId: z.uuid(), albumTitle: z.string(), ...aboutAlbum }),
-  // No actorId: guests have no account. Only sent when the visitor is not the owner.
-  z.object({ type: z.literal('share.opened'), shareId: z.uuid(), albumTitle: z.string(), ...aboutAlbum }),
+  // visitorName is null for guests without an account. Only sent when the visitor is not the owner.
+  // The default accepts events that were waiting in the queue before this field existed.
+  z.object({
+    type: z.literal('share.opened'),
+    shareId: z.uuid(),
+    visitorName: z.string().nullable().default(null),
+    albumTitle: z.string(),
+    ...aboutAlbum,
+  }),
 ]);
 export type GalleryEvent = z.infer<typeof galleryEvent>;
 
@@ -146,7 +158,9 @@ export interface AccessRequest {
   album: Pick<Album, 'id' | 'owner_id' | 'visibility'>;
   userId?: string | undefined;
   role?: Role | undefined;
-  link?: { album_id: string; expires_at: string | null; revoked: boolean } | undefined;
+  link?: { album_id: string; photo_id: string | null; expires_at: string | null; revoked: boolean } | undefined;
+  /** The photo that is asked for. Without it the request is about the whole album. */
+  photoId?: string | undefined;
   now?: Date;
 }
 
@@ -157,10 +171,11 @@ export function isLinkActive(
   return !link.revoked && (link.expires_at === null || new Date(link.expires_at) > now);
 }
 
-export function canViewAlbum({ album, userId, role, link, now }: AccessRequest): boolean {
+export function canViewAlbum({ album, userId, role, link, photoId, now }: AccessRequest): boolean {
   if (album.visibility === 'public') return true;
   if (userId !== undefined && (album.owner_id === userId || role === 'admin')) return true;
-  return link !== undefined && link.album_id === album.id && isLinkActive(link, now);
+  if (link === undefined || link.album_id !== album.id || !isLinkActive(link, now)) return false;
+  return link.photo_id === null || link.photo_id === photoId;
 }
 
 export function canManageAlbum(album: Pick<Album, 'owner_id'>, userId: string, role: Role): boolean {
