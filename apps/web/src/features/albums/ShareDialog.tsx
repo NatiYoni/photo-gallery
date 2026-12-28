@@ -1,8 +1,9 @@
 import type { ShareLink } from '@gallery/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Button, Dialog, ErrorText, Input, Select } from '@/components/ui';
+import { Button, Dialog, ErrorText, Select } from '@/components/ui';
 import { api } from '@/lib/api';
+import { LinkActions, linkUrl } from './LinkActions';
 
 type NewLink = ShareLink & { url: string; qr: string };
 
@@ -48,19 +49,25 @@ export function ShareDialog({ albumId, open, onClose }: { albumId: string; open:
       {create.data && (
         <div className="mt-4 text-center">
           <img src={create.data.qr} alt="QR code for the share link" className="mx-auto w-48" />
-          <Input readOnly value={create.data.url} aria-label="Share link" onFocus={(e) => e.target.select()} />
+          <p className="mb-3 break-all rounded-xl border border-neutral-300 p-3 text-left text-sm">{create.data.url}</p>
+          <div className="flex justify-center gap-2">
+            <LinkActions url={create.data.url} />
+          </div>
         </div>
       )}
       <ul className="mt-4 space-y-2">
         {links.data?.map((link) => (
-          <li key={link.id} className="flex items-center justify-between rounded-xl bg-mist p-3 text-sm">
-            <span>
-              …{link.token.slice(-6)} ·{' '}
-              {link.expires_at ? `until ${new Date(link.expires_at).toLocaleString()}` : 'no expiry'}
-            </span>
-            <Button size="sm" variant="ghost" onClick={() => revoke.mutate(link.id)}>
-              Revoke
-            </Button>
+          <li key={link.id} className="rounded-xl bg-mist p-3 text-sm">
+            <p className="truncate">{linkUrl(link.token)}</p>
+            <p className="text-xs text-mute">
+              {link.expires_at ? `Until ${new Date(link.expires_at).toLocaleString()}` : 'No expiry'}
+            </p>
+            <div className="mt-2 flex flex-wrap gap-2 [&>button]:bg-white">
+              <LinkActions url={linkUrl(link.token)} />
+              <Button size="sm" variant="ghost" className="ml-auto" onClick={() => revoke.mutate(link.id)}>
+                Revoke
+              </Button>
+            </div>
           </li>
         ))}
       </ul>

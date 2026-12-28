@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Download, Trash2 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import { Button, Dialog, ErrorText, Input } from '@/components/ui';
+import { Button, Dialog, ErrorText } from '@/components/ui';
 import { api } from '@/lib/api';
 import { useAuth } from '../auth/auth';
+import { CommentInput } from './CommentInput';
 
 function CommentItem({ comment, shareToken }: { comment: Comment; shareToken?: string | undefined }) {
   const [editing, setEditing] = useState(false);
@@ -30,7 +31,7 @@ function CommentItem({ comment, shareToken }: { comment: Comment; shareToken?: s
     <li className="rounded-xl bg-mist p-3 text-sm">
       {editing ? (
         <form onSubmit={submit} className="flex flex-wrap gap-2">
-          <Input name="body" aria-label="Edit comment" defaultValue={comment.body} required maxLength={500} autoFocus className="min-w-40 flex-1" />
+          <CommentInput label="Edit comment" defaultValue={comment.body} autoFocus />
           <Button disabled={save.isPending}>Save</Button>
           <Button type="button" variant="ghost" onClick={() => setEditing(false)}>
             Cancel
@@ -112,7 +113,7 @@ export function Lightbox(props: {
   return (
     <Dialog open onClose={props.onClose} title="Photo" wide>
       <img src={photo.previewUrl ?? ''} alt="" className="max-h-[60vh] w-full rounded-2xl object-contain" />
-      <div className="my-3 flex gap-2">
+      <div className="my-3 flex flex-wrap gap-2">
         {onStep && (
           <>
             <Button size="sm" variant="secondary" aria-label="Previous photo" onClick={() => onStep(-1)}>
@@ -140,7 +141,7 @@ export function Lightbox(props: {
       </ul>
       {signedIn ? (
         <form onSubmit={submit} className="mt-3 flex gap-2">
-          <Input name="body" placeholder="Add a comment" aria-label="Comment" required maxLength={500} />
+          <CommentInput label="Add a comment" />
           <Button disabled={add.isPending}>Post</Button>
         </form>
       ) : (
