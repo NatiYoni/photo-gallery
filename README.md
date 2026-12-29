@@ -64,6 +64,8 @@ Every box outside Supabase runs in its own container. The queues `photo-process`
 
 | Document | Content |
 |---|---|
+| [`docs/Photo-Gallery-Report.pdf`](docs/Photo-Gallery-Report.pdf) ([Word](docs/Photo-Gallery-Report.docx)) | Project report |
+| [`docs/Photo-Gallery-Presentation.pdf`](docs/Photo-Gallery-Presentation.pdf) | Presentation slides |
 | [`docs/SETUP.md`](docs/SETUP.md) | Installation, database setup, running and testing |
 | [`docs/DESIGN_CHOICES.md`](docs/DESIGN_CHOICES.md) | Design decisions, their reasons and costs |
 | [`docs/openapi.yaml`](docs/openapi.yaml), [`docs/asyncapi.yaml`](docs/asyncapi.yaml) | REST and event contracts |
